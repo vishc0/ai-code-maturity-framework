@@ -1,0 +1,67 @@
+name: AI Code Maturity Check
+
+on:
+  pull_request:
+    branches: [ main, develop ]
+  push:
+    branches: [ main ]
+
+jobs:
+  maturity-scan:
+    name: Maturity Scan
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install AI Code Maturity Framework
+        run: |
+          pip install -r requirements.txt
+
+      - name: Run maturity scan
+        id: maturity
+        run: |
+          python cli/ai_maturity_cli.py scan --output json > acmf_output.json
+          cat acmf_output.json | python -c "
+          import json, sys
+          data = json.load(sys.stdin)
+          score = data['maturity']['maturity_score']
+          level = data['maturity']['maturity_level']
+          tier  = data['fragility']['risk_tier']
+          print(f'Maturity Score: {score}/5.0 (Level {level})')
+          print(f'Fragility Risk: {tier}')
+          # Fail CI if below Level 1 or CRITICAL fragility
+          if score < 1.0 or tier == 'CRITICAL':
+              print('::error::Maturity score is below minimum threshold (1.0). Stabilize before merging.')
+              sys.exit(1)
+          "
+
+      - name: Upload maturity report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: maturity-report
+          path: |
+            acmf_report.md
+            acmf_output.json
+
+      - name: Comment PR with maturity score
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const report = fs.readFileSync('acmf_report.md', 'utf8');
+            const summary = report.split('\n').slice(0, 25).join('\n');
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: `## 🤖 AI Code Maturity Report\n\n${summary}\n\n_Full report available in workflow artifacts._`
+            });

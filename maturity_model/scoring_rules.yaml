@@ -1,0 +1,82 @@
+# scoring_rules.yaml — Tunable weights for the maturity scoring engine
+# Modify these to calibrate the framework for your organization's standards.
+# All changes take effect on the next `scan` run.
+
+# ─── Complexity thresholds ────────────────────────────────────────────────────
+
+complexity:
+  long_function_lines: 50          # Functions above this line count are flagged MEDIUM
+  very_long_function_lines: 200    # Functions above this are flagged HIGH
+  god_file_lines: 500              # Files above this line count are flagged HIGH
+  high_function_density: 20        # Functions-per-file above this are flagged MEDIUM
+
+# ─── Fragility weights ────────────────────────────────────────────────────────
+# Higher weight = greater impact on fragility score (0–100)
+
+fragility_weights:
+  CIRCULAR_DEPENDENCY: 20
+  HIGH_FAN_IN: 15
+  MISSING_ERROR_HANDLING: 12
+  GOD_FILE: 10
+  LONG_FUNCTION: 8
+  NO_LOGGING: 6
+  HIGH_FUNCTION_DENSITY: 5
+  MISSING_DOCSTRINGS: 2
+  ISOLATED_MODULE: 1
+
+# ─── Maturity score positive signals ─────────────────────────────────────────
+# Points added when these signals are present (max 100 before normalization)
+
+maturity_positive_signals:
+  has_logging_ratio: 20            # Weighted by % of files with logging
+  has_error_handling_ratio: 25     # Weighted by % of functions with error handling
+  has_docstring_ratio: 10          # Weighted by % of functions with docstrings
+  test_files_present: 20           # Binary: any test files detected
+  ci_config_present: 10            # Binary: CI config detected
+  no_circular_deps: 15             # Binary: no circular dependency findings
+
+# ─── Maturity level thresholds ────────────────────────────────────────────────
+# raw_score ranges that map to each maturity level
+
+maturity_levels:
+  - level: 5
+    name: "Production-Grade Architecture"
+    min_score: 90
+  - level: 4
+    name: "Maintainable Human Codebase"
+    min_score: 72
+  - level: 3
+    name: "Refactor-Safe"
+    min_score: 52
+  - level: 2
+    name: "Stabilized System"
+    min_score: 32
+  - level: 1
+    name: "Detectable Structure"
+    min_score: 15
+  - level: 0
+    name: "Prompt Prototype"
+    min_score: 0
+
+# ─── Plugin settings ──────────────────────────────────────────────────────────
+
+plugins:
+  python:
+    enabled: true
+    use_ast: true                  # Deep AST analysis vs heuristic line scanning
+  node:
+    enabled: true
+    use_ast: false
+  java:
+    enabled: true
+    use_ast: false
+  generic:
+    enabled: true
+
+# ─── Report settings ──────────────────────────────────────────────────────────
+
+report:
+  max_findings_per_severity: 20    # Truncate findings list in terminal output
+  save_json: false                  # Also save machine-readable acmf_report.json
+  docs_output_dir: "docs/modules"  # Where module docs are written
+  staging_dir: ".acmf_staging"     # Where stabilizer patches are staged

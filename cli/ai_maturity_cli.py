@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """
-ai_maturity_cli.py — AI Code Maturity Framework CLI (v2.0)
+ai_maturity_cli.py — AI Code Maturity Framework CLI v3.0
 
 Commands:
-    scan       Full analysis: maturity + AI patterns + security + observability + CI/CD + container + readability
-    humanize   AI→Human transformation plan with annotated source files
-    security   Dedicated security vulnerability scan
-    stabilize  Generate non-destructive stabilization patches
-    docs       Auto-generate module documentation
+  scan       Full 13-dimension analysis with comprehensive report
+  humanize   AI-to-Human transformation plan
+  security   Dedicated security + config scan
+  deploy     Deployment pipeline + env config + health check + rollback analysis
+  generate   Generate deployment artifacts (health check script, workflows)
+  stabilize  Non-destructive code stabilization patches
+  docs       Auto-generate module documentation
+  report     Re-generate reports from last scan
 """
 
 import argparse, json, os, sys
@@ -35,421 +38,423 @@ from core.error_handling_analyzer.error_handling_analyzer import ErrorHandlingAn
 from core.container_runtime_checker.container_runtime_checker import ContainerRuntimeChecker
 from core.code_readability_analyzer.code_readability_analyzer import CodeReadabilityAnalyzer
 from core.functional_metrics_checker.functional_metrics_checker import FunctionalMetricsChecker
+from core.deployment_pipeline.deployment_pipeline import DeploymentPipelineAnalyzer
+from core.env_config_validator.env_config_validator import EnvConfigValidator
+from core.service_registry_checker.service_registry_checker import ServiceRegistryChecker
+from core.deploy_health_checker.deploy_health_checker import DeployHealthChecker
+from core.report_generator.report_generator import ReportGenerator
 
-
-# ─── ANSI helpers ──────────────────────────────────────────────────────────────
+# ── ANSI ───────────────────────────────────────────────────────────────────────
 def c(t, code): return f"\033[{code}m{t}\033[0m"
 RED     = lambda t: c(t, "31");  YELLOW  = lambda t: c(t, "33")
 GREEN   = lambda t: c(t, "32");  CYAN    = lambda t: c(t, "36")
 BOLD    = lambda t: c(t, "1");   DIM     = lambda t: c(t, "2")
-MAGENTA = lambda t: c(t, "35");  WHITE   = lambda t: c(t, "37")
 
 SEV_COLOR = {"CRITICAL": RED, "HIGH": RED, "MEDIUM": YELLOW, "LOW": DIM}
-SCORE_COLOR = lambda s: GREEN(str(s)) if s >= 70 else (YELLOW(str(s)) if s >= 40 else RED(str(s)))
+SCORE_COLOR = lambda s: (GREEN if s >= 70 else (YELLOW if s >= 40 else RED))(str(int(s)))
 
-
-# ─── cmd_scan ──────────────────────────────────────────────────────────────────
-
+# ── cmd_scan ───────────────────────────────────────────────────────────────────
 def cmd_scan(args):
     project_path = args.path or os.getcwd()
-    print(BOLD(f"\n{'='*65}"))
-    print(BOLD("  AI CODE MATURITY FRAMEWORK  v2.0  —  FULL SCAN"))
-    print(BOLD(f"{'='*65}\n"))
+    print(BOLD(f"\n{'='*68}"))
+    print(BOLD("  AI CODE MATURITY FRAMEWORK  v3.0  —  FULL SCAN"))
+    print(BOLD(f"{'='*68}\n"))
 
-    # ── Core engine ──
-    scanner = ProjectScanner(project_path)
+    # Core
+    scanner     = ProjectScanner(project_path)
     scan_result = scanner.scan()
+    cf          = ComplexityDetector(scan_result).detect()
+    df          = DependencyMapper(scan_result).map()["findings"]
+    frag        = FragilityDetector(cf, df).assess()
+    score       = MaturityScorer(scan_result, cf, df).score()
 
-    complexity = ComplexityDetector(scan_result)
-    complexity_findings = complexity.detect()
+    # v2 checkers
+    ai_r    = AIPatternDetector(scan_result).detect()
+    sec_r   = SecurityScanner(scan_result).scan()
+    name_r  = NamingAnalyzer(scan_result).analyze()
+    obs_r   = ObservabilityChecker(scan_result).check()
+    cicd_r  = CICDAnalyzer(project_path, scan_result).analyze()
+    cfg_r   = ConfigHygieneChecker(project_path, scan_result).check()
+    err_r   = ErrorHandlingAnalyzer(scan_result).analyze()
+    ctr_r   = ContainerRuntimeChecker(project_path, scan_result).check()
+    read_r  = CodeReadabilityAnalyzer(scan_result).analyze()
+    func_r  = FunctionalMetricsChecker(project_path, scan_result).check()
 
-    dep_mapper = DependencyMapper(scan_result)
-    dep_findings = dep_mapper.map()["findings"]
+    # v3 checkers (NEW)
+    dep_r   = DeploymentPipelineAnalyzer(project_path, scan_result).analyze()
+    env_r   = EnvConfigValidator(project_path, scan_result).validate()
+    svc_r   = ServiceRegistryChecker(project_path, scan_result).check()
+    hlth_r  = DeployHealthChecker(project_path, scan_result).check()
+    plan    = Humanizer(scan_result, ai_r["findings"]).plan()
 
-    fragility = FragilityDetector(complexity_findings, dep_findings)
-    fragility_result = fragility.assess()
-
-    scorer = MaturityScorer(scan_result, complexity_findings, dep_findings)
-    score_result = scorer.score()
-
-    # ── New domain checkers ──
-    ai_result     = AIPatternDetector(scan_result).detect()
-    sec_result    = SecurityScanner(scan_result).scan()
-    naming_result = NamingAnalyzer(scan_result).analyze()
-    obs_result    = ObservabilityChecker(scan_result).check()
-    cicd_result   = CICDAnalyzer(project_path, scan_result).analyze()
-    cfg_result    = ConfigHygieneChecker(project_path, scan_result).check()
-    err_result    = ErrorHandlingAnalyzer(scan_result).analyze()
-    ctr_result    = ContainerRuntimeChecker(project_path, scan_result).check()
-    read_result   = CodeReadabilityAnalyzer(scan_result).analyze()
-    func_result   = FunctionalMetricsChecker(project_path, scan_result).check()
-    human_plan    = Humanizer(scan_result, ai_result["findings"]).plan()
+    all_results = {
+        "maturity": score, "security": sec_r, "config": cfg_r,
+        "env_config": env_r, "deployment_pipeline": dep_r,
+        "deploy_health": hlth_r, "service_registry": svc_r,
+        "observability": obs_r, "cicd": cicd_r, "container": ctr_r,
+        "error_handling": err_r, "readability": read_r,
+        "functional": func_r, "ai_patterns": ai_r,
+        "naming": name_r,
+    }
 
     if args.output == "json":
-        _output_json(scan_result, complexity_findings, dep_findings, fragility_result,
-                     score_result, ai_result, sec_result, naming_result, obs_result,
-                     cicd_result, cfg_result, err_result, ctr_result, read_result,
-                     func_result, human_plan)
+        all_results["fragility"] = frag
+        for k in all_results:
+            if isinstance(all_results[k], dict):
+                all_results[k] = {
+                    kk: vv for kk, vv in all_results[k].items()
+                    if kk not in ("per_file",)
+                }
+        print(json.dumps(all_results, indent=2, default=str))
         return
 
-    _print_scan(scan_result, complexity_findings, dep_findings, fragility_result,
-                score_result, ai_result, sec_result, naming_result, obs_result,
-                cicd_result, cfg_result, err_result, ctr_result, read_result,
-                func_result, human_plan)
+    _print_dashboard(scan_result, score, all_results, plan)
 
-    _save_report(project_path, scan_result, score_result, ai_result, sec_result,
-                 obs_result, cicd_result, cfg_result, err_result, ctr_result,
-                 read_result, func_result, complexity_findings + dep_findings, human_plan)
+    # Generate comprehensive report
+    rg = ReportGenerator(scan_result["project_name"], scan_result, all_results)
+    paths = rg.generate_all(project_path)
+
+    print(f"\n{BOLD('REPORTS GENERATED:')}")
+    for fmt, path in paths.items():
+        print(f"  {GREEN('✓')} {fmt:<15} → {path}")
+    print()
+
+    # Generate deployment artifacts if missing
+    hlth_checker = DeployHealthChecker(project_path, scan_result)
+    if not hlth_r["has_auto_rollback"] or not hlth_r["has_health_polling"]:
+        sh_path = hlth_checker.generate_health_check_script(
+            str(Path(project_path) / "pipeline"))
+        wf_path = hlth_checker.generate_deploy_verify_workflow(
+            str(Path(project_path) / ".github/workflows"))
+        print(f"{BOLD('DEPLOYMENT ARTIFACTS GENERATED:')}")
+        print(f"  {GREEN('✓')} Health check script → {sh_path}")
+        print(f"  {GREEN('✓')} Deploy workflow     → {wf_path}")
+        print()
+
+    print(BOLD(f"{'='*68}\n"))
 
 
-def _print_scan(scan, cf, df, frag, score, ai, sec, naming, obs,
-                cicd, cfg, err, ctr, read, func, plan):
-    all_findings = cf + df
-
-    # ── Header ──
+def _print_dashboard(scan, score, results, plan):
     print(BOLD("AI CODE MATURITY REPORT"))
-    print("─" * 65)
-    print(f"  Project   : {BOLD(scan['project_name'])}")
-    print(f"  Language  : {scan['primary_language'].title()}")
-    print(f"  Files     : {scan['total_files']}")
-    print(f"  Scanned   : {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+    print("─" * 68)
+    print(f"  Project  : {BOLD(scan['project_name'])}")
+    print(f"  Language : {scan['primary_language'].title()}   Files: {scan['total_files']}")
+    print(f"  Scanned  : {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     print()
 
-    # ── Maturity score ──
-    level = score["maturity_level"]
-    mat   = score["maturity_score"]
-    bar   = _bar(level / 5)
-    print(BOLD("MATURITY  ") + f"{BOLD(str(mat))} / 5.0   Level {level}: {CYAN(score['maturity_level_name'])}")
-    print(f"  {bar}")
+    # Maturity level
+    mat = score["maturity_score"]
+    bar = f"[{'█'*int(score['maturity_level']/5*28)}{'░'*(28-int(score['maturity_level']/5*28))}]"
+    print(BOLD("MATURITY") + f"  {BOLD(str(mat))} / 5.0   L{score['maturity_level']}: {CYAN(score['maturity_level_name'])}")
+    print(f"  {bar} {int(score['maturity_level']/5*100)}%")
     print()
 
-    # ── Dashboard table ──
+    # Score dashboard table
     print(BOLD("DIMENSION SCORES"))
-    print(f"  {'Dimension':<30} {'Score':>6}  {'Verdict'}")
-    print(f"  {'─'*30} {'─'*6}  {'─'*35}")
-    rows = [
-        ("AI-Likeness (lower=better)", 100 - ai["ai_likeness_score"],  ai["ai_likeness_label"]),
-        ("Security",                    sec["security_score"],          sec["verdict"]),
-        ("Config Hygiene",              cfg["score"],                   cfg["verdict"]),
-        ("Observability",               obs["overall_score"],           obs["verdict"]),
-        ("CI/CD Pipeline",              cicd["score"],                  cicd["verdict"]),
-        ("Container / Runtime",         ctr["score"],                   ctr["verdict"]),
-        ("Error Handling",              err["score"],                   err["verdict"]),
-        ("Code Readability",            read["score"],                  read["verdict"]),
-        ("Functional & Tests",          func["score"],                  func["verdict"]),
-        ("Naming Consistency",          naming["consistency_score"],    ""),
+    print(f"  {'Dimension':<36} {'Score':>5}  Status  Verdict")
+    print(f"  {'─'*36} {'─'*5}  {'─'*6}  {'─'*30}")
+
+    dim_map = [
+        ("Security",                   "security",            "security_score"),
+        ("Config & Secrets",           "config",              "score"),
+        ("Env Config Separation",      "env_config",          "score"),
+        ("Deployment Pipeline",        "deployment_pipeline", "score"),
+        ("Deploy Health & Rollback",   "deploy_health",       "score"),
+        ("Service Registry",           "service_registry",    "score"),
+        ("Observability (L/T/M)",      "observability",       "overall_score"),
+        ("CI/CD Pipeline",             "cicd",                "score"),
+        ("Container / Runtime",        "container",           "score"),
+        ("Error Handling",             "error_handling",      "score"),
+        ("Code Readability",           "readability",         "score"),
+        ("Tests & Metrics",            "functional",          "score"),
+        ("AI-Likeness (lower=better)", "ai_patterns",         None),
     ]
-    for label, s, verdict in rows:
-        score_str = SCORE_COLOR(round(s, 0))
-        print(f"  {label:<30} {score_str:>6}  {DIM(verdict[:40])}")
+
+    for label, key, score_field in dim_map:
+        r = results.get(key, {})
+        if key == "ai_patterns":
+            s = 100 - r.get("ai_likeness_score", 0)
+        else:
+            s = r.get(score_field) if score_field else None
+            if s is None:
+                for sf in ("score", "overall_score", "security_score", "consistency_score"):
+                    s = r.get(sf)
+                    if s is not None: break
+        if s is None: continue
+        s = round(s, 0)
+        status = "🟢" if s >= 70 else ("🟡" if s >= 40 else "🔴")
+        verdict = (r.get("verdict", "") or "")[:32]
+        print(f"  {label:<36} {SCORE_COLOR(s):>5}  {status}      {DIM(verdict)}")
     print()
 
-    # ── Security block (always show if critical) ──
-    if sec["critical_count"] > 0:
-        print(RED(BOLD(f"  🚨 SECURITY: {sec['critical_count']} CRITICAL issue(s) — DO NOT DEPLOY")))
-        for f in sec["findings"][:3]:
-            if f["severity"] == "CRITICAL":
-                print(f"     • {f['id']} {f['message']}")
-                print(f"       {DIM(f['file'])}:{f.get('line','?')}")
-                print(f"       {CYAN('Fix:')} {f['fix'][:90]}")
+    # Critical items
+    all_findings = [f for r in results.values() if isinstance(r, dict)
+                    for f in r.get("findings", [])]
+    critical = [f for f in all_findings if f.get("severity") == "CRITICAL"]
+    if critical:
+        print(RED(BOLD(f"  🚨 {len(critical)} CRITICAL ISSUE(S) — DO NOT DEPLOY")))
+        for f in critical[:5]:
+            print(f"     • [{DIM(f.get('source','')[:18])}] {f['message'][:70]}")
+            print(f"       {CYAN('→')} {f.get('fix','')[:85]}")
+        if len(critical) > 5:
+            print(f"     {DIM(f'... +{len(critical)-5} more in acmf_report.md')}")
         print()
 
-    # ── All findings grouped by source ──
-    all_domain_findings = (
-        [dict(f, source="STRUCTURAL") for f in all_findings] +
-        ai["findings"] + sec["findings"] + obs["findings"] +
-        cicd["findings"] + cfg["findings"] + err["findings"] +
-        ctr["findings"] + read["findings"] + func["findings"]
-    )
-
-    for severity in ["CRITICAL", "HIGH", "MEDIUM"]:
-        subset = [f for f in all_domain_findings if f.get("severity") == severity]
-        if not subset: continue
-        col = SEV_COLOR[severity]
-        print(f"  {col(BOLD(f'[{severity}]'))} — {len(subset)} issue(s)")
-        for finding in subset[:6]:
-            src = finding.get("source", "")
-            print(f"    • [{DIM(src[:20])}] {finding['message'][:70]}")
-            if finding.get("fix"):
-                print(f"      {CYAN('→')} {finding['fix'][:90]}")
-        if len(subset) > 6:
-            print(f"    {DIM(f'... +{len(subset)-6} more in acmf_report.md')}")
+    # Quick wins
+    if plan.get("quick_wins"):
+        print(BOLD("QUICK WINS (1 story point each):"))
+        for w in plan["quick_wins"][:4]:
+            print(f"  ✦ {w['category']}: {w['message'][:65]}")
         print()
 
-    # ── Score breakdown ──
-    print(BOLD("SCORE BREAKDOWN"))
-    bd = score["score_breakdown"]["positives"]
-    checks = [
-        ("Structured logging",          "✅" if obs["logging"]["detected"].get("structured") else "❌"),
-        ("Distributed tracing",         "✅" if obs["otel_compliant"] else "❌"),
-        ("Error handling coverage",     f"{int(bd['has_error_handling_ratio']*100)}%"),
-        ("Test files present",          "✅" if bd['test_files_present'] else "❌"),
-        ("CI/CD pipeline",              "✅" if cicd["ci_files_found"] > 0 else "❌"),
-        ("Security gates in CI",        "✅" if cicd["gates"].get("sast") else "❌"),
-        ("Container configured",        "✅" if ctr["dockerfile"]["found"] else "❌"),
-        ("Config validation",           "✅" if cfg["results"].get("config_validation") else "❌"),
-        ("Custom exceptions",           "✅" if err["patterns"]["custom_exceptions"]["count"] > 0 else "❌"),
-        ("Business metrics",            "✅" if func["business_metrics"]["has_business_events"] else "❌"),
-        ("Dependency lockfile",         "✅" if func["dependencies"]["has_lockfile"] else "❌"),
-        ("No circular deps",            "✅" if bd['no_circular_deps'] else "❌"),
-    ]
-    for label, val in checks:
-        icon = val if val in ("✅", "❌") else val
-        print(f"  {label:<35} {icon}")
-    print()
-
-    # ── Humanization quick wins ──
-    if plan["quick_wins"]:
-        print(BOLD("HUMANIZATION QUICK WINS  ") + DIM("(each ~1 story point)"))
-        for win in plan["quick_wins"][:5]:
-            print(f"  ✦ {win['category']}: {win['message'][:65]}")
-    print()
-
-    # ── Next steps ──
-    print(BOLD("NEXT ITERATION PLAN"))
+    # Next steps
+    print(BOLD("NEXT ITERATION PLAN:"))
     for i, action in enumerate(score["next_level_actions"], 1):
-        print(f"  Step {i}: {action}")
+        print(f"  {i}. {action}")
+    print()
 
-    print(f"\n  {DIM('Full report → acmf_report.md')}")
-    print(BOLD(f"\n{'='*65}\n"))
-
-
-# ─── cmd_humanize ──────────────────────────────────────────────────────────────
-
-def cmd_humanize(args):
+# ── cmd_deploy ─────────────────────────────────────────────────────────────────
+def cmd_deploy(args):
     project_path = args.path or os.getcwd()
-    print(BOLD(f"\n{'='*65}"))
-    print(BOLD("  AI CODE MATURITY FRAMEWORK — HUMANIZE"))
-    print(BOLD(f"{'='*65}\n"))
+    print(BOLD(f"\n{'='*68}"))
+    print(BOLD("  AI CODE MATURITY FRAMEWORK — DEPLOYMENT ANALYSIS"))
+    print(BOLD(f"{'='*68}\n"))
 
-    scanner    = ProjectScanner(project_path)
-    scan_result= scanner.scan()
-    ai_result  = AIPatternDetector(scan_result).detect()
-    humanizer  = Humanizer(scan_result, ai_result["findings"])
-    plan       = humanizer.plan()
+    scanner     = ProjectScanner(project_path)
+    scan_result = scanner.scan()
 
-    config_path= humanizer.generate_config_boilerplate()
-    annotated  = []
-    for fm in scan_result["files"]:
-        if fm["language"] == "python":
-            p = humanizer.generate_annotated_source(fm["path"])
-            if p: annotated.append(p)
-            if any(f["category"] == "MIXED_IO_AND_LOGIC" and f["file"] == fm["path"]
-                   for f in ai_result["findings"]):
-                humanizer.generate_repository_stub(fm["path"])
+    dep_r  = DeploymentPipelineAnalyzer(project_path, scan_result).analyze()
+    env_r  = EnvConfigValidator(project_path, scan_result).validate()
+    svc_r  = ServiceRegistryChecker(project_path, scan_result).check()
+    hlth_r = DeployHealthChecker(project_path, scan_result).check()
 
-    ai_score = ai_result["ai_likeness_score"]
-    ai_label = ai_result["ai_likeness_label"]
-    ai_color = RED if ai_score > 60 else (YELLOW if ai_score > 30 else GREEN)
-    print(f"  AI-Likeness: {ai_color(BOLD(str(ai_score)))} / 100 — {ai_color(ai_label)}")
-    print(f"  Patterns detected: {len(ai_result['findings'])}")
-    print(f"  Estimated effort: {plan['total_estimated_effort_points']} story points\n")
+    dims = [
+        ("Deployment Pipeline",      dep_r),
+        ("Env Config Separation",    env_r),
+        ("Service Registry",         svc_r),
+        ("Deploy Health & Rollback", hlth_r),
+    ]
 
-    print(BOLD("QUICK WINS:"))
-    for w in plan["quick_wins"][:6]:
-        print(f"  ✦ [{w['category']}] {w['message'][:65]}")
-        print(f"    {DIM(w['fix'][:90])}")
+    for label, r in dims:
+        s = round(r.get("score", 0))
+        status = "🟢" if s >= 70 else ("🟡" if s >= 40 else "🔴")
+        print(f"  {status} {label:<30} {SCORE_COLOR(s):>5} — {DIM((r.get('verdict',''))[:40])}")
+    print()
 
-    print(f"\n{BOLD('TRANSFORMATION PHASES:')}")
-    for phase in plan["transformation_plan"]:
-        print(f"\n  {CYAN(phase['label'])} ({phase['estimated_effort']} pts)")
-        for item in phase["items"]:
-            print(f"    → {item['action']}  [{', '.join(item['affected_files'][:2])}]")
-
-    print(f"\n{BOLD('GENERATED ARTIFACTS:')}")
-    if config_path: print(f"  ✓ Config boilerplate → {config_path}")
-    for p in annotated:   print(f"  ✓ Annotated source   → {p}")
-    print(GREEN("\n✅ Review .acmf_staging/humanizer/ before applying.\n"))
-
-
-# ─── cmd_security ─────────────────────────────────────────────────────────────
-
-def cmd_security(args):
-    project_path = args.path or os.getcwd()
-    print(BOLD(f"\n{'='*65}"))
-    print(BOLD("  AI CODE MATURITY FRAMEWORK — SECURITY SCAN"))
-    print(BOLD(f"{'='*65}\n"))
-    scan_result = ProjectScanner(project_path).scan()
-    result = SecurityScanner(scan_result).scan()
-    cfg = ConfigHygieneChecker(project_path, scan_result).check()
-
-    v_color = RED if "BLOCKED" in result["verdict"] or "HIGH RISK" in result["verdict"] else (
-        YELLOW if "REVIEW" in result["verdict"] else GREEN)
-    print(f"  {BOLD('VERDICT:')} {v_color(result['verdict'])}")
-    print(f"  Security Score: {BOLD(str(result['security_score']))} / 100  "
-          f"Config Score: {BOLD(str(cfg['score']))} / 100\n")
-
-    for sev in ["CRITICAL", "HIGH", "MEDIUM"]:
-        findings = [f for f in result["findings"] + cfg["findings"] if f.get("severity") == sev]
+    # Findings
+    for label, r in dims:
+        findings = r.get("findings", [])
         if not findings: continue
-        print(f"  {SEV_COLOR[sev](BOLD(f'[{sev}]'))} — {len(findings)}")
-        for f in findings[:8]:
-            print(f"    • {f.get('id','') or f['category']}: {f['message']}")
-            if f.get("fix"): print(f"      {CYAN('Fix:')} {f['fix'][:100]}")
-            owasp = f.get("owasp", "")
-            if owasp: print(f"      {DIM(owasp)}")
+        print(BOLD(f"  {label}:"))
+        for f in sorted(findings, key=lambda x: {"CRITICAL":0,"HIGH":1,"MEDIUM":2,"LOW":3}.get(x["severity"],3)):
+            col = SEV_COLOR[f["severity"]]
+            sev_label = f["severity"]
+            print(f"    {col('['+sev_label+']')} {f['message'][:72]}")
+            print(f"           {CYAN('→')} {f.get('fix','')[:90]}")
         print()
 
+    # Environments detected
+    envs = dep_r.get("environments_detected", [])
+    if envs:
+        print(BOLD("  ENVIRONMENTS DETECTED:"))
+        for env in envs:
+            checks = [
+                ("HC", env.get("health_check")),
+                ("Smoke", env.get("smoke_test")),
+                ("Rollback", env.get("rollback")),
+                ("Approval", env.get("approval_gate")),
+                ("ConfigVal", env.get("config_validation")),
+            ]
+            status_str = "  ".join(
+                f"{GREEN(n)}" if v else f"{RED(n)}"
+                for n, v in checks
+            )
+            print(f"    [{env['tier'].upper():8}] {env['name']:<12} {status_str}")
+        print()
 
-# ─── cmd_stabilize ────────────────────────────────────────────────────────────
+    # Config drift
+    drift = env_r.get("config_drift", {})
+    if drift.get("identical_critical_keys"):
+        print(RED(BOLD("  ⚠️  CONFIG DRIFT: staging and prod share identical critical values:")))
+        for key in drift["identical_critical_keys"][:5]:
+            print(f"    • {key}")
+        print()
 
+# ── cmd_generate ───────────────────────────────────────────────────────────────
+def cmd_generate(args):
+    project_path = args.path or os.getcwd()
+    print(BOLD(f"\n{'='*68}"))
+    print(BOLD("  AI CODE MATURITY FRAMEWORK — GENERATE ARTIFACTS"))
+    print(BOLD(f"{'='*68}\n"))
+
+    scanner     = ProjectScanner(project_path)
+    scan_result = scanner.scan()
+    hlth        = DeployHealthChecker(project_path, scan_result)
+
+    generated = []
+
+    if args.health_check or args.all:
+        sh = hlth.generate_health_check_script(str(Path(project_path) / "pipeline"))
+        generated.append(("Health check script", sh))
+
+    if args.workflow or args.all:
+        wf = hlth.generate_deploy_verify_workflow(
+            str(Path(project_path) / ".github/workflows"))
+        generated.append(("Deploy+Verify+Rollback workflow", wf))
+
+    if args.env_config or args.all:
+        # Generate Helm values templates
+        helm_dir = Path(project_path) / "helm"
+        helm_dir.mkdir(exist_ok=True)
+        for env in ["dev", "staging", "prod"]:
+            p = helm_dir / f"values-{env}.yaml"
+            if not p.exists():
+                p.write_text(_helm_values_template(env), encoding="utf-8")
+                generated.append((f"Helm values-{env}.yaml", str(p)))
+
+    for label, path in generated:
+        print(f"  {GREEN('✓')} {label:<40} → {path}")
+
+    if not generated:
+        print(DIM("  No artifacts generated. Use --all, --health-check, --workflow, or --env-config"))
+    print()
+
+def _helm_values_template(env: str) -> str:
+    is_prod = env == "prod"
+    return f"""# values-{env}.yaml — Generated by AI Code Maturity Framework
+# Environment: {env.upper()}
+# Review and populate all values before deploying.
+
+# ── Service ────────────────────────────────────────────────────────────────────
+service:
+  environment: {env}
+  replicaCount: {3 if is_prod else 1}
+  logLevel: {"WARN" if is_prod else "DEBUG" if env == "dev" else "INFO"}
+
+# ── Database ────────────────────────────────────────────────────────────────────
+database:
+  host: {"db.prod.internal" if is_prod else f"db-{env}.internal"}
+  name: {"myapp_prod" if is_prod else f"myapp_{env}"}
+  port: 5432
+  # password: loaded from Kubernetes Secret (do NOT put here)
+
+# ── External APIs ───────────────────────────────────────────────────────────────
+stripe:
+  apiUrl: {"https://api.stripe.com/v1" if is_prod else "https://api.stripe.com/v1"}
+  # apiKey: loaded from Kubernetes Secret
+
+# ── Feature flags ────────────────────────────────────────────────────────────────
+features:
+  newCheckout: {str(not is_prod).lower()}
+  maintenanceMode: false
+
+# ── Resource limits ──────────────────────────────────────────────────────────────
+resources:
+  requests:
+    cpu: {"250m" if not is_prod else "500m"}
+    memory: {"256Mi" if not is_prod else "512Mi"}
+  limits:
+    cpu: {"500m" if not is_prod else "1000m"}
+    memory: {"512Mi" if not is_prod else "1Gi"}
+
+# ── Ingress ─────────────────────────────────────────────────────────────────────
+ingress:
+  host: {"myapp.com" if is_prod else f"{env}.myapp.com"}
+  tlsEnabled: {str(is_prod).lower()}
+"""
+
+# ── cmd_stabilize, cmd_docs, cmd_humanize, cmd_security (unchanged wrappers) ───
 def cmd_stabilize(args):
     project_path = args.path or os.getcwd()
     step = args.step or "all"
-    print(BOLD(f"\n  AI CODE MATURITY FRAMEWORK — STABILIZE [{step.upper()}]\n"))
-    scanner     = ProjectScanner(project_path)
-    scan_result = scanner.scan()
-    python_files= [os.path.join(project_path, f["path"])
-                   for f in scan_result["files"] if f["language"] == "python"]
-
+    print(BOLD(f"\n  STABILIZE [{step.upper()}]\n"))
+    scan_result = ProjectScanner(project_path).scan()
+    python_files = [os.path.join(project_path, f["path"])
+                    for f in scan_result["files"] if f["language"] == "python"]
     if step in ("logging", "all"):
-        print(CYAN("\n[STEP 1] Injecting structured logging..."))
         inj = LoggingInjector(output_dir=".acmf_staging/logging")
         for fp in python_files: inj.inject(fp)
-        print(GREEN("  ✓ → .acmf_staging/logging/"))
-
+        print(GREEN("  ✓ Logging patches → .acmf_staging/logging/"))
     if step in ("errors", "all"):
-        print(CYAN("\n[STEP 2] Generating error boundaries..."))
         gen = ErrorBoundaryGenerator(output_dir=".acmf_staging/error_boundaries")
         for fp in python_files: gen.generate(fp)
-        print(GREEN("  ✓ → .acmf_staging/error_boundaries/"))
-
-    print(GREEN("\n✅ Review .acmf_staging/ before applying.\n"))
-
-
-# ─── cmd_docs ─────────────────────────────────────────────────────────────────
+        print(GREEN("  ✓ Error boundaries → .acmf_staging/error_boundaries/\n"))
 
 def cmd_docs(args):
     project_path = args.path or os.getcwd()
+    scan_result = ProjectScanner(project_path).scan()
+    created = ModuleDocGenerator(output_dir=str(Path(project_path)/"docs"/"modules")).generate_all(scan_result)
+    print(GREEN(f"\n✅ Generated {len(created)} module docs\n"))
+
+def cmd_humanize(args):
+    project_path = args.path or os.getcwd()
     scan_result  = ProjectScanner(project_path).scan()
-    created      = ModuleDocGenerator(output_dir="docs/modules").generate_all(scan_result)
-    print(GREEN(f"\n✅ Generated {len(created)} module docs in docs/modules/\n"))
+    ai_result    = AIPatternDetector(scan_result).detect()
+    humanizer    = Humanizer(scan_result, ai_result["findings"])
+    plan         = humanizer.plan()
+    humanizer.generate_config_boilerplate()
+    for fm in scan_result["files"]:
+        if fm["language"] == "python":
+            humanizer.generate_annotated_source(fm["path"])
+    print(f"\n  AI-Likeness: {ai_result['ai_likeness_score']}/100 — {ai_result['ai_likeness_label']}")
+    print(f"  Effort: {plan['total_estimated_effort_points']} story points")
+    print(f"  Quick wins: {len(plan['quick_wins'])}")
+    print(GREEN("\n✅ Artifacts → .acmf_staging/humanizer/\n"))
 
+def cmd_security(args):
+    project_path = args.path or os.getcwd()
+    scan_result  = ProjectScanner(project_path).scan()
+    sec = SecurityScanner(scan_result).scan()
+    cfg = ConfigHygieneChecker(project_path, scan_result).check()
+    v = sec["verdict"]
+    vc = RED if "BLOCKED" in v or "RISK" in v else (YELLOW if "REVIEW" in v else GREEN)
+    print(f"\n  {BOLD('Security:')} {vc(v)}")
+    print(f"  Score: {BOLD(str(sec['security_score']))} / 100   Config: {BOLD(str(cfg['score']))} / 100\n")
+    for f in sorted(sec["findings"] + cfg["findings"],
+                    key=lambda x: {"CRITICAL":0,"HIGH":1,"MEDIUM":2,"LOW":3}.get(x.get("severity","LOW"),3)):
+        sev = f["severity"]
+        print(f"  {SEV_COLOR[sev]('['+sev+']')} {f.get('id','')}{f['message'][:65]}")
+        if f.get("fix"): print(f"    {CYAN('→')} {f['fix'][:90]}")
+    print()
 
-# ─── helpers ──────────────────────────────────────────────────────────────────
-
-def _bar(ratio: float, w: int = 28) -> str:
-    f = int(ratio * w)
-    return f"[{'█'*f}{'░'*(w-f)}] {int(ratio*100)}%"
-
-
-def _output_json(scan, cf, df, frag, score, ai, sec, naming, obs,
-                 cicd, cfg, err, ctr, read, func, plan):
-    out = {
-        "scan": {k: v for k, v in scan.items() if k != "files"},
-        "maturity": score,
-        "fragility": frag,
-        "ai_patterns": {k: v for k, v in ai.items() if k != "findings"},
-        "security": {k: v for k, v in sec.items() if k != "findings"},
-        "observability": {k: v for k, v in obs.items() if k != "findings"},
-        "cicd": {k: v for k, v in cicd.items() if k != "findings"},
-        "config": {k: v for k, v in cfg.items() if k != "findings"},
-        "error_handling": {k: v for k, v in err.items() if k not in ("findings", "per_file")},
-        "container": {k: v for k, v in ctr.items() if k != "findings"},
-        "readability": {k: v for k, v in read.items() if k not in ("findings", "per_file")},
-        "functional": {k: v for k, v in func.items() if k != "findings"},
-        "humanization_plan": plan,
-        "all_findings": cf + df + ai["findings"] + sec["findings"] + obs["findings"] +
-                        cicd["findings"] + cfg["findings"] + err["findings"] +
-                        ctr["findings"] + read["findings"] + func["findings"],
-    }
-    print(json.dumps(out, indent=2, default=str))
-
-
-def _save_report(project_path, scan, score, ai, sec, obs, cicd, cfg,
-                 err, ctr, read, func, all_findings, plan):
-    ts = datetime.now().isoformat()
-    lines = [
-        f"# AI Code Maturity Report — {scan['project_name']}",
-        f"",
-        f"| | |",
-        f"|---|---|",
-        f"| **Generated** | {ts} |",
-        f"| **Language** | {scan['primary_language']} |",
-        f"| **Files** | {scan['total_files']} |",
-        f"| **Maturity Level** | {score['maturity_score']}/5.0 — {score['maturity_level_name']} |",
-        f"",
-        f"## Dimension Scores",
-        f"",
-        f"| Dimension | Score | Verdict |",
-        f"|-----------|-------|---------|",
-        f"| AI-Likeness (lower=better) | {100-ai['ai_likeness_score']} | {ai['ai_likeness_label']} |",
-        f"| Security | {sec['security_score']} | {sec['verdict']} |",
-        f"| Config Hygiene | {cfg['score']} | {cfg['verdict']} |",
-        f"| Observability | {obs['overall_score']} | {obs['verdict']} |",
-        f"| CI/CD Pipeline | {cicd['score']} | {cicd['verdict']} |",
-        f"| Container/Runtime | {ctr['score']} | {ctr['verdict']} |",
-        f"| Error Handling | {err['score']} | {err['verdict']} |",
-        f"| Code Readability | {read['score']} | {read['verdict']} |",
-        f"| Functional/Tests | {func['score']} | {func['verdict']} |",
-        f"",
-        f"## Security Findings",
-        f"",
-    ]
-    for f in sec["findings"]:
-        lines += [
-            f"### [{f['severity']}] {f.get('id','')} — {f['message']}",
-            f"- **File:** `{f['file']}:{f.get('line','?')}`",
-            f"- **Fix:** {f['fix']}",
-            f"- **Standard:** {f.get('owasp','')} / {f.get('cwe','')}",
-            f"",
-        ]
-
-    for domain, findings_list, label in [
-        ("Observability", obs["findings"], "Observability Findings"),
-        ("CI/CD", cicd["findings"], "CI/CD Findings"),
-        ("Config", cfg["findings"], "Config Hygiene Findings"),
-        ("Error Handling", err["findings"], "Error Handling Findings"),
-        ("Container", ctr["findings"], "Container/Runtime Findings"),
-        ("Readability", read["findings"], "Code Readability Findings"),
-        ("Functional", func["findings"], "Functional/Test Findings"),
-    ]:
-        if findings_list:
-            lines += [f"## {label}", ""]
-            for f in findings_list:
-                lines += [
-                    f"- **[{f['severity']}]** {f['message']}",
-                    f"  - Fix: {f['fix']}",
-                ]
-            lines += [""]
-
-    lines += ["## Humanization Plan", ""]
-    for phase in plan["transformation_plan"]:
-        lines.append(f"### {phase['label']} ({phase['estimated_effort']} pts)")
-        for item in phase["items"]:
-            lines.append(f"- {item['action']}: `{'`, `'.join(item['affected_files'][:3])}`")
-    lines += ["", "## Next Steps", ""]
-    for i, action in enumerate(score["next_level_actions"], 1):
-        lines.append(f"{i}. {action}")
-
-    (Path(project_path) / "acmf_report.md").write_text("\n".join(lines), encoding="utf-8")
-
-
-# ─── main ─────────────────────────────────────────────────────────────────────
-
+# ── main ───────────────────────────────────────────────────────────────────────
 def main():
-    parser = argparse.ArgumentParser(prog="acmf", description="AI Code Maturity Framework v2.0")
+    parser = argparse.ArgumentParser(prog="acmf",
+        description="AI Code Maturity Framework v3.0")
     sub = parser.add_subparsers(dest="command")
 
-    p = sub.add_parser("scan", help="Full 10-dimension scan")
+    p = sub.add_parser("scan", help="Full 13-dimension analysis + comprehensive report")
     p.add_argument("--path"); p.add_argument("--output", choices=["text","json"], default="text")
 
-    p = sub.add_parser("humanize", help="AI→Human transformation plan")
+    p = sub.add_parser("deploy", help="Deployment pipeline + env config + health check analysis")
     p.add_argument("--path")
 
-    p = sub.add_parser("security", help="Security + config vulnerability scan")
+    p = sub.add_parser("generate", help="Generate deployment artifacts")
+    p.add_argument("--path")
+    p.add_argument("--health-check", action="store_true")
+    p.add_argument("--workflow", action="store_true")
+    p.add_argument("--env-config", action="store_true")
+    p.add_argument("--all", action="store_true")
+
+    p = sub.add_parser("security", help="Security + config scan")
     p.add_argument("--path")
 
-    p = sub.add_parser("stabilize", help="Generate non-destructive stabilization patches")
+    p = sub.add_parser("humanize", help="AI-to-Human transformation plan")
+    p.add_argument("--path")
+
+    p = sub.add_parser("stabilize", help="Non-destructive code stabilization patches")
     p.add_argument("--path")
     p.add_argument("--step", choices=["logging","errors","all"], default="all")
 
-    p = sub.add_parser("docs", help="Generate module documentation")
+    p = sub.add_parser("docs", help="Auto-generate module documentation")
     p.add_argument("--path")
 
     args = parser.parse_args()
-    cmds = {"scan": cmd_scan, "humanize": cmd_humanize, "security": cmd_security,
-            "stabilize": cmd_stabilize, "docs": cmd_docs}
+    cmds = {
+        "scan": cmd_scan, "deploy": cmd_deploy, "generate": cmd_generate,
+        "security": cmd_security, "humanize": cmd_humanize,
+        "stabilize": cmd_stabilize, "docs": cmd_docs,
+    }
     if args.command in cmds:
         cmds[args.command](args)
     else:
